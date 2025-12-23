@@ -1,0 +1,4 @@
+https://github.com/lhartikk/naivecoin/tree/chapter1/src
+
+it seems both p2p server and client will call "initConnection" and "initMessageHandler(ws)"
+is it ok?

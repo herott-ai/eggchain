@@ -1,0 +1,78 @@
+1. when to broadcast?
+find a new block
+broadcast manually and proactively
+
+Note, it always broadcasts the whole chain to its peers.
+it is not good if we have a very long chain.
+
+When a node generates a new block, it broadcasts it to the network
+When a node connects to a new peer it querys for the latest block
+Note:
+When a node encounters a block that has an index larger than the current known block, it either adds the block the its current chain or querys for the full blockchain.
+it means 
+1. we get a new single new block whose index is just equal to index+1 of latest block of this node/local blockchain
+2. not 1. we are far behind the other nodes. it means we just receive only one block. A single block. but its index(10) is bigger than node(2)
+          naturally we need to get the whole chain cause node is far behind. then we have to replaceChain
+
+2. it will broadcast its peer list after broadcasting the whole chain to its peers.
+but...
+
+节点A：127.0.0.1:9005
+节点B：127.0.0.1:9006
+
+节点A的peers集合 = {"127.0.0.1:9005", "127.0.0.1:9006"}
+节点B的peers集合 = {"127.0.0.1:9006"}  # 还不知道节点A
+
+for peer in peers:  # peers = {"127.0.0.1:9005", "127.0.0.1:9006"}
+    if peer == local_server:  # local_server = "127.0.0.1:9005"
+    continue  # 跳过自身，不执行后续代码
+
+    if peer == local_server:  # "127.0.0.1:9006" != "127.0.0.1:9005"
+    continue  # 不跳过，继续执行
+
+    # 向节点B发送所有节点的URL 此时peer=127.0.0.1:9006
+    for url in peers:  # peers = {"127.0.0.1:9005", "127.0.0.1:9006"}
+    r = requests.post('http://' + peer + '/peer',
+                      data={'url': url})
+
+
+内层循环第一次：url = "127.0.0.1:9005"
+
+发送：POST http://127.0.0.1:9006/peer
+数据：url=127.0.0.1:9005
+
+节点B的peer_handler处理：
+@app.route('/peer', methods=['POST'])
+def peer_handler():
+    url = request.form['url']  # 收到 "127.0.0.1:9005"
+    peers.add(url)            # 添加到节点B的peers集合
+    # 现在节点B的peers = {"127.0.0.1:9006", "127.0.0.1:9005"}
+    return 'OK'
+
+内层循环第二次：url = "127.0.0.1:9006"
+
+发送：POST http://127.0.0.1:9006/peer
+数据：url=127.0.0.1:9006
+
+节点B的peer_handler处理：
+@app.route('/peer', methods=['POST'])
+def peer_handler():
+    url = request.form['url']  # 收到 "127.0.0.1:9006"
+    peers.add(url)            # 尝试添加到集合，但已经存在
+    # 集合的特性：重复元素不会被添加
+    # 节点B的peers保持不变：{"127.0.0.1:9006", "127.0.0.1:9005"}
+    return 'OK'
+
+这个设计的问题
+1. 冗余通信
+每个节点都会收到自身的信息（url=自己的地址）
+节点已经知道的信息会被重复发送
+
+2. 网络风暴风险
+如果有N个节点，每个节点都会向其他(N-1)个节点发送N条消息： 后面这句话对应那个双重循环。但是这个双重循环会在每个节点都被执行。
+
+总消息数 = N × (N-1) × N = O(N³)
+
+10个节点：10 × 9 × 10 = 900条消息
+
+100个节点：100 × 99 × 100 = 990,000条消息
